@@ -1,5 +1,5 @@
-import { FC, useEffect, useState } from "react"
-import { Alert, PermissionsAndroid, Platform, TextStyle, View, ViewStyle } from "react-native"
+import { FC, useState } from "react"
+import { Alert, Linking, TextStyle, View, ViewStyle } from "react-native"
 import type { AppStackScreenProps } from "@/navigators/AppNavigator"
 import { Screen } from "@/components/Screen"
 import { Text } from "@/components/Text"
@@ -9,6 +9,7 @@ import { useAppTheme } from "@/theme/context"
 import { Image } from "react-native"
 import { Checkbox } from "@/components/Toggle/Checkbox"
 import ImageResizer from '@bam.tech/react-native-image-resizer';
+
 import type { ResizeFormat, ResizeMode, Response, } from '@bam.tech/react-native-image-resizer';
 var RNFS = require('react-native-fs');
 interface ConverterScreenProps extends AppStackScreenProps<"Converter"> { }
@@ -20,23 +21,30 @@ export const ConverterScreen: FC<ConverterScreenProps> = ({ route }) => {
   const [onlyScaleDown] = useState(false);
   const [sizeTarget] = useState(800);
   const [resizedImage, setResizedImage] = useState<null | Response>();
-  const [isSelectedPng, setSelectionPng] = useState(false);
-  const [isSelectedJpeg, setSelectionJpeg] = useState(false);
 
+  const [selectedFormat, setSelectedFormat] = useState<string | null>(null)
+
+  const [scaleImage, setScaleImage] = useState('')
   let typeImage: ResizeFormat;
 
   const exportarTeste = async () => {
     setResizedImage(null);
 
-    if (!imageUri || isSelectedJpeg && isSelectedPng)
+    if (!imageUri)
       Alert.alert("Favor selecione o novo tipo da imagem!")
-
-    if (isSelectedPng)
+    
+    if (selectedFormat == 'png')
       typeImage = 'PNG'
-    if (isSelectedJpeg)
+    else if (selectedFormat == 'jpg')
       typeImage = 'JPEG'
-
+    else if (selectedFormat == 'webp')
+      typeImage = 'WEBP'
+    else {
+      alert("Favor escolha um formato para a imagem !")
+      return
+    }
     try {
+
       let result = await ImageResizer.createResizedImage(
         imageUri,
         sizeTarget,
@@ -58,10 +66,21 @@ export const ConverterScreen: FC<ConverterScreenProps> = ({ route }) => {
       Alert.alert('Unable to resize the photo');
     }
   };
-
   //retorna o que vem dps do .
   function getImageType(path: string) {
+
+    getPixelsImage(path)
     return path.split('.').pop()?.toLowerCase();
+  }
+
+  function getPixelsImage(path: string) {
+
+    Image.getSize(path, (width, height) => {
+      setScaleImage(`${width} por ${height}`)
+    }, (error) => {
+      Alert.alert("Erro ao carregar a imagem, favor tente novamente!")
+      console.log("Erro ao carregar imagem", error)
+    });
   }
 
   async function exportResizedImage(resizedImage: any) {
@@ -81,7 +100,21 @@ export const ConverterScreen: FC<ConverterScreenProps> = ({ route }) => {
       // Copiar arquivo
       await RNFS.copyFile(sourcePath, destPath);
 
-      alert('Imagem salva em Download e registrada na galeria!');
+      Alert.alert(
+        "Novo arquivo Salvo",
+        "O Arquivo foi salvo na pasta downloads, deseja abrir a pasta ?",
+        [
+          { text: "Cancelar", style: "cancel" },
+          {
+            text: "Abrir",
+            onPress: () => {
+              // Isso abre o app de downloads do Android
+              Linking.openURL("content://com.android.providers.downloads.documents/root/downloads")
+                .catch(err => console.error("Erro ao abrir downloads:", err));
+            }
+          }
+        ]
+      );
     } catch (err) {
       console.error('Erro ao exportar arquivo:', err);
     }
@@ -94,22 +127,25 @@ export const ConverterScreen: FC<ConverterScreenProps> = ({ route }) => {
         <Text style={themed([$titleText, $titleStyle])} >Conversor</Text>
         <Image source={{ uri: imageUri }} style={{ width: 300, height: 250, }} resizeMode="contain" />
         <Text style={themed($formatStyle)}>Formato Atual: <Text style={{ fontWeight: 'bold' }}>{getImageType(imageUri)}</Text></Text>
+        <Text style={themed($formatStyle)}>Tamanho Atual: <Text style={{ fontWeight: 'bold' }}>{scaleImage}</Text></Text>
 
       </View>
 
       <View style={themed($viewResto)}>
 
-        <Text style={themed($convertTitle)}>Converter para</Text>
+        <Text style={themed($convertTitle)}>Formatos disponíveis:</Text>
         <View style={{ flexDirection: 'row', padding: 5 }}>
 
           <View style={{ paddingRight: 5, paddingBottom: 5, flexDirection: 'column' }}>
-            <Checkbox value={isSelectedPng} onValueChange={setSelectionPng} containerStyle={{ paddingTop: 10, paddingBottom: 10 }} ></Checkbox>
-            <Checkbox value={isSelectedJpeg} onValueChange={setSelectionJpeg} containerStyle={{ paddingTop: 10, paddingBottom: 10 }} ></Checkbox>
+            {getImageType(imageUri) != 'png' ? <Checkbox value={selectedFormat === "png"} onValueChange={() => setSelectedFormat("png")} containerStyle={{ paddingTop: 10, paddingBottom: 10 }} ></Checkbox> : ''}
+            {getImageType(imageUri) != 'jpg' ? <Checkbox value={selectedFormat === 'jpg'} onValueChange={() => setSelectedFormat("jpg")} containerStyle={{ paddingTop: 10, paddingBottom: 10 }} ></Checkbox> : ''}
+            {getImageType(imageUri) != 'webp' ? <Checkbox value={selectedFormat === 'webp'} onValueChange={() => setSelectedFormat("webp")} containerStyle={{ paddingTop: 10, paddingBottom: 10 }} ></Checkbox> : ''}
           </View>
 
           <View>
-            <Text style={{ paddingTop: 10, paddingBottom: 10 }}>PNG</Text>
-            <Text style={{ paddingTop: 10, paddingBottom: 10 }}>JPEG</Text>
+            {getImageType(imageUri) != 'png' ? <Text style={{ paddingTop: 10, paddingBottom: 10 }}>PNG</Text> : ''}
+            {getImageType(imageUri) != 'jpg' ? <Text style={{ paddingTop: 10, paddingBottom: 10 }}>JPEG</Text> : ''}
+            {getImageType(imageUri) != 'webp' ? <Text style={{ paddingTop: 10, paddingBottom: 10 }}>WEBP</Text> : ''}
 
           </View>
         </View>
